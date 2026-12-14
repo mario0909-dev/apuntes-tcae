@@ -1,0 +1,8 @@
+{
+  "id": "tao",
+  "nombre": "Técnicas de Ayuda Odontológica",
+  "siglas": "TAO",
+  "icono": "🦷",
+  "curso": "1º TCAE",
+  "temas": ["tema1.html", "tema2.html", "tema3.html", "tema4.html", "tema5.html"]
+}
