@@ -9,7 +9,8 @@ Idioma de todo el contenido: **español de España**, tono cercano y claro para 
 ```
 src/<id>/config.json     ← nombre, siglas, icono, curso y lista de temas
 src/<id>/temaN.html      ← contenido de cada tema (fragmento HTML, ver plantilla abajo)
-src/<id>/preguntas.js    ← banco de preguntas (window.BANCO)
+src/<id>/preguntas*.js   ← banco de preguntas (window.BANCO); build.js une todos los preguntas*.js en orden alfabético
+                           (preguntas.js = básico; preguntas2-razonamiento.js = casos y "ordenar", hace B.test.push(...))
 assets/style.css         ← estilos comunes (web + impresión)
 assets/app.js            ← motor interactivo (test, V/F, huecos, relacionar, desarrollo, flashcards, simulacro, progreso)
 assets/img/              ← imágenes (solo libres: dominio público / CC, citar autor y licencia en el figcaption)
@@ -67,8 +68,14 @@ Componentes disponibles (todos en `assets/style.css`):
 
 ## Banco de preguntas (`preguntas.js`)
 
-Ver cabecera de `src/tao/preguntas.js`. Objetivo por tema: ~15 test, ~8 V/F, ~5 huecos, 2 relacionar,
-4 desarrollo, ~8 flashcards. Las opciones incorrectas deben ser plausibles; cada pregunta lleva explicación `e`.
+Ver cabeceras de `src/tao/preguntas.js` y `src/tao/preguntas2-razonamiento.js`. Objetivo por tema: ~15 test básicos,
+~12 test de razonamiento (`d:2` comprensión / `d:3` caso práctico), ~8 V/F (+2 con d:2), ~5 huecos, 2 relacionar,
+2 ordenar (`{t,d,titulo,pasos:[orden correcto],e}`), 4 desarrollo, ~8 flashcards.
+Campo `d` (dificultad 1–3): sin él cuenta como 1 (huecos = 2). Alimenta el medidor de dificultad, la pestaña 🧩 Razonamiento
+(d ≥ 2), los filtros por dificultad y el "nivel ponderado". Las preguntas d:3 deben ser casos/aplicación donde no baste
+con recordar la frase literal del tema. Opciones incorrectas plausibles; cada pregunta lleva explicación `e`.
+
+El historial de exámenes (últimos 20) se guarda en la cookie `tcae_<SIGLAS>_hist` + localStorage.
 
 ## Entorno (Windows)
 

@@ -21,8 +21,17 @@ window.BANCO = { asignatura:"SIGLAS", temas:{1:"…",…}, test:[…], vf:[…],
 - desarrollo: `{t, q, a:"respuesta modelo en HTML (<b>, <ul><li>, <br>)"}` — como pregunta de examen de 1 punto.
 - flash: `{t, f:"concepto corto", b:"respuesta corta"}`.
 
+- ordenar: `{t, d, titulo, pasos:[en el orden correcto], e}` — procesos, protocolos, secuencias.
+- Campo `d` (dificultad) en test/vf/ordenar: 1 básica (memoria), 2 media (comprensión, relacionar conceptos), 3 difícil (caso práctico, aplicar).
+- Las preguntas de razonamiento van en `src/<id>/preguntas2-razonamiento.js` con `(function(B){ B.test.push(...); B.vf.push(...); B.ordenar=(B.ordenar||[]).concat([...]); })(window.BANCO);` (ver el de tao).
+
 ## Cantidad por tema
-~15 test, ~8 V/F, ~5 huecos, 2 relacionar, 4 desarrollo, ~8 flashcards.
+~15 test básicos + ~12 de razonamiento (d:2/d:3), ~10 V/F, ~5 huecos, 2 relacionar, 2 ordenar, 4 desarrollo, ~8 flashcards.
+
+## Preguntas de razonamiento (d:2 y d:3)
+Que demuestren comprensión, no memoria: casos prácticos ("Llega un paciente que…"), aplicar una regla a un dato nuevo
+(numerar un diente dictado, calcular un índice), detectar el error de un compañero, elegir método/medida según la situación,
+preguntas "¿por qué…?", trampas típicas (excepciones, conceptos parecidos). La explicación `e` razona la respuesta.
 
 ## Calidad
 - Prioriza lo que está en rojo (`key`), cifras (`num`) y las cajas `ojo` de los temas: es lo que más se pregunta.

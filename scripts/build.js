@@ -52,8 +52,11 @@ function buildSubject(id) {
   const temas = cfg.temas.map(f => fs.readFileSync(path.join(dir, f), "utf8"));
   const out = path.join(ROOT, id);
   fs.mkdirSync(out, { recursive: true });
-  fs.copyFileSync(path.join(dir, "preguntas.js"), path.join(out, "preguntas.js"));
-  const banco = loadBanco(path.join(dir, "preguntas.js"));
+  // Todas las partes del banco (preguntas.js, preguntas2-*.js…) se unen en un único archivo de salida
+  const partes = fs.readdirSync(dir).filter(f => /^preguntas.*\.js$/.test(f)).sort();
+  fs.writeFileSync(path.join(out, "preguntas.js"), partes.map(f => fs.readFileSync(path.join(dir, f), "utf8")).join("\n"));
+  const banco = loadBanco(path.join(out, "preguntas.js"));
+  const dif = (q) => q.d || 1;
   const n = (k) => (banco[k] || []).length;
 
   // ---------- WEB ----------
@@ -63,11 +66,14 @@ function buildSubject(id) {
 <div class="wrap" style="grid-template-columns:1fr;padding-bottom:0"><div class="tabs">
 <button data-tab="apuntes" class="on">📚 Apuntes</button>
 <button data-tab="test">📝 Test (${n("test")})</button>
+<button data-tab="retos">🧩 Razonamiento (${banco.test.filter(q => dif(q) >= 2).length + banco.vf.filter(q => dif(q) >= 2).length + n("ordenar")})</button>
 <button data-tab="vf">✔️ V/F (${n("vf")})</button>
 <button data-tab="huecos">✍️ Huecos (${n("huecos")})</button>
 <button data-tab="relaciona">🔗 Relacionar (${n("relaciona")})</button>
+<button data-tab="ordenar">🔢 Ordenar (${n("ordenar")})</button>
 <button data-tab="desarrollo">🧾 Desarrollo (${n("desarrollo")})</button>
 <button data-tab="flash">🃏 Flashcards (${n("flash")})</button>
+<button data-tab="aleatorio">🎲 Aleatorio</button>
 <button data-tab="simulacro">⏱️ Simulacro</button>
 <button data-tab="progreso">📈 Progreso</button></div></div>
 <div class="wrap" id="mainwrap"><nav class="toc"><h3>📑 Índice</h3>${toc(temas)}</nav>
@@ -85,12 +91,17 @@ ${temas.join("\n")}
   const sol = `<section class="tema sol" id="solucionario"><div class="tema-head"><div class="ico">✅</div><div><small>Autoevaluación</small><h1>Preguntas de repaso con soluciones</h1></div></div>
 <p class="muted">Tienes la versión interactiva (con corrección automática, simulacros y progreso) en la web. Aquí, una selección para repasar en papel: tapa la solución con una hoja.</p>
 ${Object.entries(banco.temas).map(([t, nom]) => {
-    const tq = banco.test.filter(q => q.t == t);
+    const tq = banco.test.filter(q => q.t == t && dif(q) === 1);
+    const tr = banco.test.filter(q => q.t == t && dif(q) >= 2);
+    const ord = (banco.ordenar || []).filter(q => q.t == t);
     const vf = banco.vf.filter(q => q.t == t);
     const des = banco.desarrollo.filter(q => q.t == t);
     return `<h2>Tema ${t} · ${esc(nom)}</h2>
 <h3>📝 Test</h3>${tq.map((q, i) => `<div class="q"><div class="enun">${i + 1}. ${q.q}</div>${q.o.map((o, k) => `<div>${letras[k]}) ${o}</div>`).join("")}
 <div class="expl">✅ <b>${letras[q.a]})</b> ${q.e || ""}</div></div>`).join("")}
+<h3>🧩 Razonamiento y casos prácticos</h3>${tr.map((q, i) => `<div class="q"><div class="enun">${i + 1}. ${"●".repeat(dif(q))}${"○".repeat(3 - dif(q))} ${q.q}</div>${q.o.map((o, k) => `<div>${letras[k]}) ${o}</div>`).join("")}
+<div class="expl">✅ <b>${letras[q.a]})</b> ${q.e || ""}</div></div>`).join("")}
+${ord.length ? `<h3>🔢 Ordena</h3>${ord.map(q => `<div class="q"><div class="enun">${q.titulo}</div><div class="expl">✅ ${q.pasos.map((p, k) => (k + 1) + ". " + p).join(" → ")}</div></div>`).join("")}` : ""}
 <h3>✔️ Verdadero o falso</h3><table><tr><th>Afirmación</th><th>Solución</th></tr>${vf.map(q => `<tr><td>${q.q}</td><td><b>${q.a ? "V" : "F"}</b> — ${q.e || ""}</td></tr>`).join("")}</table>
 <h3>🧾 Desarrollo</h3>${des.map((q, i) => `<div class="q"><div class="enun">${i + 1}. ${q.q}</div><div class="answer show">${q.a}</div></div>`).join("")}`;
   }).join("")}</section>`;
@@ -105,8 +116,8 @@ ${Object.entries(banco.temas).map(([t, nom]) => {
 ⚠️ ojo examen · 💡 ampliación · ✏️ corrección de tus apuntes · 🧠 truco · 🎬 vídeos (enlaces clicables en el PDF)</div></section>
 <main>${temas.join("\n")}${sol}</main></body></html>`;
   fs.writeFileSync(path.join(out, "print.html"), print);
-  console.log(`✔ ${id}: web + print (${n("test")} test, ${n("vf")} V/F, ${n("huecos")} huecos, ${n("relaciona")} relacionar, ${n("desarrollo")} desarrollo, ${n("flash")} flashcards)`);
-  return { ...cfg, total: n("test") + n("vf") + n("huecos") + n("relaciona") + n("desarrollo") + n("flash") };
+  console.log(`✔ ${id}: web + print (${n("test")} test, ${n("vf")} V/F, ${n("huecos")} huecos, ${n("relaciona")} relacionar, ${n("desarrollo")} desarrollo, ${n("flash")} flashcards, ${n("ordenar")} ordenar; razonamiento: ${banco.test.filter(q => dif(q) >= 2).length} test)`);
+  return { ...cfg, total: n("test") + n("vf") + n("huecos") + n("relaciona") + n("desarrollo") + n("flash") + n("ordenar") };
 }
 
 function buildHome(done) {
@@ -126,6 +137,6 @@ const only = process.argv[2];
 const ids = fs.readdirSync(SRC).filter(d => fs.existsSync(path.join(SRC, d, "config.json")));
 const done = ids.filter(id => !only || id === only).map(buildSubject);
 buildHome(only ? ids.map(id => JSON.parse(fs.readFileSync(path.join(SRC, id, "config.json"), "utf8"))).map(c => {
-  const b = loadBanco(path.join(SRC, c.id, "preguntas.js"));
-  return { ...c, total: ["test", "vf", "huecos", "relaciona", "desarrollo", "flash"].reduce((s, k) => s + (b[k] || []).length, 0) };
+  const b = loadBanco(path.join(ROOT, c.id, "preguntas.js"));
+  return { ...c, total: ["test", "vf", "huecos", "relaciona", "desarrollo", "flash", "ordenar"].reduce((s, k) => s + (b[k] || []).length, 0) };
 }) : done);
