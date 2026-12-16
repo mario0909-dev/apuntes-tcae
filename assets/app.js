@@ -216,21 +216,174 @@
     });
   };
 
+  // ---------- corrección de desarrollo: conceptos clave + IA ----------
+  const escH = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const txt = (html) => { const d = document.createElement("div"); d.innerHTML = html.replace(/<(li|br|p)\b/gi, "\n$&"); return d.textContent.replace(/\n\s*\n+/g, "\n").trim(); };
+  function claves(q, resp) {
+    const r = " " + norm(resp.replace(/\s+/g, " ")) + " ";
+    return (q.k || []).map(c => { const alt = c.split("|"); return { c: alt[0], ok: alt.some(a => r.includes(norm(a))) }; });
+  }
+  function promptIA(q, resp, json) {
+    const k = (q.k || []).map(c => c.split("|")[0]).join(", ");
+    return `Eres profesor/a del Grado Medio de TCAE (Técnico en Cuidados Auxiliares de Enfermería) en España, módulo ${B.asignatura}. Corrige la respuesta de un estudiante a una pregunta de desarrollo.
+
+PREGUNTA (Tema ${q.t}): ${q.q}
+
+RESPUESTA MODELO (lo que pide el profesor):
+${txt(q.a)}
+${k ? `\nCONCEPTOS CLAVE QUE DEBERÍA MENCIONAR: ${k}\n` : ""}
+RESPUESTA DEL ESTUDIANTE:
+"""
+${resp}
+"""
+
+Criterios: valora el contenido y que se entienda, no que copie la redacción; acepta sinónimos y explicaciones con otras palabras; penaliza más los errores científicos (cifras, temperaturas, nombres, orden de pasos) que las omisiones menores; no inventes datos que no estén en la respuesta modelo. Sé exigente pero amable. Escribe en español de España.
+` + (json
+      ? `Responde SOLO con un objeto JSON con estas claves: {"nota": número de 0 a 10 con un decimal, "bien": [lo que está correcto], "falta": [conceptos importantes que faltan], "errores": [cada afirmación incorrecta y su corrección], "consejo": "una frase para mejorar", "repaso": "una pregunta corta para comprobar que lo ha entendido"}`
+      : `Dame: 1) nota sobre 10; 2) qué está bien; 3) qué falta; 4) errores y su corrección; 5) un consejo; 6) una pregunta corta de repaso (espera a que la conteste y corrígemela).`);
+  }
+
+  // Gemini (Google AI Studio): la clave se guarda solo en este navegador
+  const GKEY = "tcae-gemini-key", GMOD = "tcae-gemini-model", GAPI = "https://generativelanguage.googleapis.com/v1beta/";
+  const gKey = () => localStorage.getItem(GKEY) || "";
+  async function gFetch(path, body) {
+    const r = await fetch(GAPI + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", "x-goog-api-key": gKey() }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const m = j.error?.message || r.statusText;
+      throw Object.assign(new Error(r.status === 429 ? "Has gastado el cupo gratuito por ahora; espera un minuto (o hasta mañana) y vuelve a probar." :
+        (r.status === 400 || r.status === 403) && /key/i.test(m) ? "La clave de Gemini no es válida. Revísala en ⚙️ Corrección con IA." : `Error ${r.status}: ${m}`), { status: r.status });
+    }
+    return j;
+  }
+  async function gModelos() {
+    const j = await gFetch("models?pageSize=200");
+    const ms = (j.models || []).filter(x => (x.supportedGenerationMethods || []).includes("generateContent")).map(x => x.name.replace("models/", ""));
+    const ver = (n) => parseFloat((n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]);
+    const flash = ms.filter(n => /flash/.test(n) && !/(image|tts|audio|live|embed|8b)/.test(n));
+    const buenos = flash.filter(n => !/(lite|exp|preview)/.test(n));
+    const orden = (a) => a.sort((x, y) => (/latest/.test(y) - /latest/.test(x)) || ver(y) - ver(x));
+    const lista = [...orden(buenos), ...orden(flash.filter(n => !buenos.includes(n)))];
+    return lista.length ? lista : ms;
+  }
+  async function gModelo() {
+    let m = localStorage.getItem(GMOD);
+    if (!m) { m = (await gModelos())[0]; localStorage.setItem(GMOD, m); }
+    return m;
+  }
+  async function corregirGemini(q, resp, reintento) {
+    const m = await gModelo();
+    try {
+      const j = await gFetch(`models/${m}:generateContent`, { contents: [{ role: "user", parts: [{ text: promptIA(q, resp, true) }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } });
+      const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+      const js = t.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, "$1");
+      const o = JSON.parse(js);
+      o.nota = Math.max(0, Math.min(10, +o.nota || 0));
+      return { ...o, modelo: m };
+    } catch (e) {
+      if (e.status === 404 && !reintento) { localStorage.removeItem(GMOD); return corregirGemini(q, resp, true); }
+      if (e instanceof SyntaxError) throw new Error("Gemini no devolvió una corrección legible. Vuelve a intentarlo.");
+      throw e;
+    }
+  }
+  const lista_ = (t, a, cls) => a && a.length ? `<p><b>${t}</b></p><ul class="${cls || ""}">${a.map(x => `<li>${escH(typeof x === "string" ? x : JSON.stringify(x))}</li>`).join("")}</ul>` : "";
+  function iaHTML(o) {
+    const col = o.nota >= 7 ? "var(--ok)" : o.nota >= 5 ? "var(--num)" : "var(--key)";
+    return `<div class="ia-nota" style="--c:${col}"><b>${o.nota.toFixed(1)}</b><small>/10</small></div>
+      ${lista_("✅ Bien", o.bien)}${lista_("🧩 Te falta", o.falta)}${lista_("❌ Errores", o.errores, "err")}
+      ${o.consejo ? `<p>💡 ${escH(o.consejo)}</p>` : ""}${o.repaso ? `<p class="repaso">❓ <b>Pregunta de repaso:</b> ${escH(o.repaso)}</p>` : ""}
+      <p class="muted small">Corregido por ${escH(o.modelo)} · la IA puede equivocarse: compárala con la respuesta modelo.</p>`;
+  }
+  async function copiarYAbrir(texto, url, el) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(texto); ok = true; } catch {}
+    const box = $(".ia-res", el); box.hidden = false;
+    box.innerHTML = ok ? `📋 <b>Copiado.</b> Se ha abierto una pestaña nueva: pega (Ctrl+V) y envía.`
+      : `No he podido copiar automáticamente. Copia este texto y pégalo en la pestaña nueva:<textarea readonly rows="8">${escH(texto)}</textarea>`;
+    window.open(url, "_blank", "noopener");
+  }
+
   views.desarrollo = function (root) {
     const qs = shuffle(sel(B.desarrollo));
     const auto = load("autoeval", {});
     root.innerHTML = `<div class="panel"><h2>🧾 Preguntas de desarrollo</h2>${filtroHTML()}
-      <p class="muted">Escribe tu respuesta (o dila en voz alta), después mira la respuesta modelo y autoevalúate.</p><div id="qs"></div></div>`;
+      <p class="muted">Escribe tu respuesta y corrígela: <b>🔑 conceptos clave</b> (al instante, sin internet), <b>🤖 Gemini</b> (dentro de la web, con tu clave gratuita)
+      o <b>📋 copiar</b> la corrección para pegarla en Claude o Gemini. Después compara con la respuesta modelo.</p>
+      <details class="ia-cfg noprint"><summary>⚙️ Corrección con IA (Gemini, gratis) — <span id="iaest"></span></summary>
+        <ol><li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> con tu cuenta de Google y pulsa <b>Create API key</b> (no pide tarjeta).</li>
+        <li>Pégala aquí y pulsa <b>Guardar y probar</b>. Se guarda <b>solo en este navegador</b>; nunca se sube a GitHub.</li></ol>
+        <p><input type="password" id="gkey" placeholder="Pega tu clave de Gemini" autocomplete="off" spellcheck="false">
+        <button class="btn" id="gsave">Guardar y probar</button> <button class="btn sec" id="gdel">Borrar clave</button></p>
+        <p id="gmsg" class="muted"></p>
+        <p class="muted small">El plan gratuito tiene un límite de peticiones por minuto y por día, y Google puede usar los textos enviados para mejorar sus productos: no escribas datos personales en tus respuestas.</p>
+      </details><div id="qs"></div></div>`;
     bindFiltro(root, () => views.desarrollo(root));
+
+    const est = () => { $("#iaest", root).innerHTML = gKey() ? `✅ activada${localStorage.getItem(GMOD) ? " (" + escH(localStorage.getItem(GMOD)) + ")" : ""}` : "sin configurar"; };
+    est();
+    const cfg = $(".ia-cfg", root), msg = $("#gmsg", root);
+    $("#gsave", root).onclick = async () => {
+      const v = $("#gkey", root).value.trim(); if (!v) { msg.textContent = "Pega primero la clave."; return; }
+      localStorage.setItem(GKEY, v); localStorage.removeItem(GMOD); msg.textContent = "Probando…";
+      try {
+        const ms = await gModelos(); localStorage.setItem(GMOD, ms[0]);
+        msg.innerHTML = `✅ Funciona. Modelo: <select id="gmod">${ms.slice(0, 12).map(m => `<option>${escH(m)}</option>`).join("")}</select>`;
+        $("#gmod", root).onchange = (e) => { localStorage.setItem(GMOD, e.target.value); est(); };
+        $("#gkey", root).value = "";
+      } catch (e) { localStorage.removeItem(GKEY); msg.textContent = "❌ " + e.message; }
+      est();
+    };
+    $("#gdel", root).onclick = () => { localStorage.removeItem(GKEY); localStorage.removeItem(GMOD); msg.textContent = "Clave borrada de este navegador."; est(); };
+
     qs.forEach((q, i) => {
-      const id = "d" + B.desarrollo.indexOf(q);
-      const el = h(`<div class="q">${temaTag(q.t)} ${meter(q.d || 2)} ${auto[id] ? `<span class="tag">Última vez: ${auto[id]}</span>` : ""}
+      const id = "d" + B.desarrollo.indexOf(q), d = q.d || 2;
+      const el = h(`<div class="q">${temaTag(q.t)} ${meter(d)} ${auto[id] ? `<span class="tag">Última vez: ${escH(auto[id])}</span>` : ""}
         <div class="enun">${i + 1}. ${q.q}</div><textarea placeholder="Tu respuesta…"></textarea>
-        <p><button class="btn">👀 Ver respuesta modelo</button></p>
+        <p class="acciones">${q.k ? `<button class="btn" data-a="claves">🔑 Conceptos clave</button>` : ""}
+          <button class="btn" data-a="gemini">🤖 Corregir con Gemini</button>
+          <button class="btn sec" data-a="claude">📋 Copiar para Claude</button>
+          <button class="btn sec" data-a="gemweb">📋 Copiar para Gemini</button>
+          <button class="btn sec" data-a="ver">👀 Respuesta modelo</button></p>
+        <div class="claves-res" hidden></div><div class="ia-res" hidden></div>
         <div class="answer">${q.a}<p style="margin-top:.7rem"><b>¿Qué tal te ha salido?</b>
           <button class="btn sec" data-r="😀 Bien">😀 Bien</button> <button class="btn sec" data-r="😐 Regular">😐 Regular</button> <button class="btn sec" data-r="😟 Mal">😟 Mal</button></p></div></div>`);
-      $(".btn", el).onclick = () => $(".answer", el).classList.toggle("show");
-      $$("[data-r]", el).forEach(b => b.onclick = () => { auto[id] = b.dataset.r; save("autoeval", auto); registrar(q.t, b.dataset.r.includes("Bien"), null, q.d || 2); b.textContent = "✔ " + b.dataset.r; });
+      const ta = $("textarea", el), resp = () => ta.value.trim();
+      const falta = () => { if (resp().length >= 15) return false; ta.focus(); ta.classList.add("bad"); setTimeout(() => ta.classList.remove("bad"), 1200); return true; };
+      const marcados = new Set();
+      const pintarClaves = () => {
+        const cs = claves(q, resp()).map((c, j) => ({ ...c, ok: c.ok || marcados.has(j) }));
+        const n = cs.filter(c => c.ok).length, pct = Math.round(n / cs.length * 100);
+        const box = $(".claves-res", el); box.hidden = false;
+        box.innerHTML = `<p><b>🔑 ${n} de ${cs.length} conceptos clave (${pct} %)</b> ${pct >= 80 ? "🎉 ¡Muy completa!" : pct >= 50 ? "👍 Bien, pero te dejas cosas." : "📚 Te faltan bastantes ideas."}</p>
+          <div class="bar"><i style="width:${pct}%"></i></div>
+          <div class="chips">${cs.map((c, j) => `<span class="chip ${c.ok ? "si" : "no"}" data-j="${j}" title="${c.ok ? "Encontrado" : "No lo encuentro: pulsa si lo has puesto con otras palabras"}">${c.ok ? "✅" : "❌"} ${escH(c.c)}</span>`).join("")}</div>
+          <p class="muted small">Solo busco las palabras, no si están bien explicadas. ¿Lo has dicho con otras palabras? Pulsa el ❌ para marcarlo.</p>`;
+        $$(".chip.no", box).forEach(ch => ch.onclick = () => { marcados.add(+ch.dataset.j); pintarClaves(); });
+        auto[id] = `🔑 ${n}/${cs.length}`; save("autoeval", auto);
+      };
+      el.addEventListener("click", async (ev) => {
+        const b = ev.target.closest("[data-a]"); if (!b) return;
+        const a = b.dataset.a;
+        if (a === "ver") { $(".answer", el).classList.toggle("show"); return; }
+        if (falta()) return;
+        if (a === "claves") { marcados.clear(); pintarClaves(); }
+        else if (a === "claude") copiarYAbrir(promptIA(q, resp(), false), "https://claude.ai/new", el);
+        else if (a === "gemweb") copiarYAbrir(promptIA(q, resp(), false), "https://gemini.google.com/app", el);
+        else if (a === "gemini") {
+          if (!gKey()) { cfg.open = true; cfg.scrollIntoView({ behavior: "smooth", block: "center" }); $("#gkey", root).focus(); msg.textContent = "Primero guarda tu clave gratuita de Gemini."; return; }
+          const box = $(".ia-res", el); box.hidden = false; box.innerHTML = `⏳ Gemini está corrigiendo…`; b.disabled = true;
+          try {
+            const o = await corregirGemini(q, resp());
+            box.innerHTML = iaHTML(o);
+            registrar(q.t, o.nota >= 5, null, d);
+            guardarResultado("🤖 Desarrollo IA", o.nota, 10, o.nota, 10, { t: String(q.t) });
+            auto[id] = `🤖 ${o.nota.toFixed(1)}/10`; save("autoeval", auto);
+            est();
+          } catch (e) { box.innerHTML = `⚠️ ${escH(e.message)}`; }
+          b.disabled = false;
+        }
+      });
+      $$("[data-r]", el).forEach(b => b.onclick = () => { auto[id] = b.dataset.r; save("autoeval", auto); registrar(q.t, b.dataset.r.includes("Bien"), null, d); b.textContent = "✔ " + b.dataset.r; });
       $("#qs", root).appendChild(el);
     });
   };

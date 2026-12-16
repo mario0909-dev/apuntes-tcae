@@ -103,7 +103,7 @@ ${Object.entries(banco.temas).map(([t, nom]) => {
 <div class="expl">✅ <b>${letras[q.a]})</b> ${q.e || ""}</div></div>`).join("")}
 ${ord.length ? `<h3>🔢 Ordena</h3>${ord.map(q => `<div class="q"><div class="enun">${q.titulo}</div><div class="expl">✅ ${q.pasos.map((p, k) => (k + 1) + ". " + p).join(" → ")}</div></div>`).join("")}` : ""}
 <h3>✔️ Verdadero o falso</h3><table><tr><th>Afirmación</th><th>Solución</th></tr>${vf.map(q => `<tr><td>${q.q}</td><td><b>${q.a ? "V" : "F"}</b> — ${q.e || ""}</td></tr>`).join("")}</table>
-<h3>🧾 Desarrollo</h3>${des.map((q, i) => `<div class="q"><div class="enun">${i + 1}. ${q.q}</div><div class="answer show">${q.a}</div></div>`).join("")}`;
+<h3>🧾 Desarrollo</h3>${des.map((q, i) => `<div class="q"><div class="enun">${i + 1}. ${q.q}</div><div class="answer show">${q.a}${q.k ? `<p class="claves"><b>🔑 Conceptos clave:</b> ${q.k.map(c => c.split("|")[0]).join(" · ")}</p>` : ""}</div></div>`).join("")}`;
   }).join("")}</section>`;
 
   const fecha = new Date().toLocaleDateString("es-ES", { year: "numeric", month: "long" });

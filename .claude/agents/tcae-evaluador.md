@@ -18,7 +18,7 @@ window.BANCO = { asignatura:"SIGLAS", temas:{1:"…",…}, test:[…], vf:[…],
 - vf: `{t, q, a:true|false, e}` — mitad verdaderas, mitad falsas aprox.
 - huecos: `{t, q:"… ___ …", a:["respuesta","variante sin tilde"], e}` — una sola palabra o número por hueco.
 - relaciona: `{t, titulo, pares:[[izq,der],…]}` — 4 o 5 pares.
-- desarrollo: `{t, q, a:"respuesta modelo en HTML (<b>, <ul><li>, <br>)"}` — como pregunta de examen de 1 punto.
+- desarrollo: `{t, k:["concepto|sinónimo|raíz",...], q, a:"respuesta modelo en HTML (<b>, <ul><li>, <br>)"}` — como pregunta de examen de 1 punto. `k` = 5-12 conceptos clave que la respuesta debe contener (el primero de cada uno es la etiqueta legible; los demás, sinónimos o raíces como "esteriliz"; se comparan sin tildes ni mayúsculas). Alimenta el botón 🔑 Conceptos clave y el prompt de corrección con IA.
 - flash: `{t, f:"concepto corto", b:"respuesta corta"}`.
 
 - ordenar: `{t, d, titulo, pasos:[en el orden correcto], e}` — procesos, protocolos, secuencias.

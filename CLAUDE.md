@@ -77,6 +77,10 @@ con recordar la frase literal del tema. Opciones incorrectas plausibles; cada pr
 
 El historial de exámenes (últimos 20) se guarda en la cookie `tcae_<SIGLAS>_hist` + localStorage.
 
+Corrección de desarrollo (pestaña 🧾): 🔑 conceptos clave (campo `k`, sin IA), 📋 copiar un prompt de corrección para pegarlo en claude.ai o gemini.google.com,
+y 🤖 Gemini dentro de la web con la clave gratuita de Google AI Studio que el usuario guarda en su navegador (`localStorage` `tcae-gemini-key`,
+compartida por todas las asignaturas). Nunca poner claves de API en el repositorio (es público).
+
 ## Entorno (Windows)
 
 - Python real: `C:/Users/mario/AppData/Local/Programs/Python/Python312/python.exe` (`python` en el PATH es el de Inkscape).
